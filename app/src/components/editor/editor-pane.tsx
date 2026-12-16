@@ -5,8 +5,9 @@
 // layout). Rust reads and writes (editor_commands.rs); this polls git's status with a
 // fingerprint, so a quiet repository costs one `git status` every few seconds.
 // Loaded on demand (Monaco is big): App imports it lazily.
+import { usePaneHidden } from "@/components/pane-hidden";
 import { PaneZoomButton } from "@/components/panes";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Code2, ExternalLink, Files, GitBranch, Search, SquareTerminal, X, ArrowDown, ArrowUp, Circle } from "lucide-react";
 import { TerminalFolders } from "@/components/terminal/terminal-folders";
 import { TerminalView } from "@/components/terminal/terminal-view";
@@ -55,7 +56,7 @@ const fileTab = (root: string, path: string): Tab => ({ id: `file:${root}/${path
 const isPanelKey = (e: KeyboardEvent) => e.ctrlKey && !e.metaKey && !e.altKey && (e.code === "Backquote" || e.key === "`");
 const isMod = (e: KeyboardEvent) => (isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey;
 
-export default function EditorPane({
+function EditorPaneView({
   pane,
   content,
   chats,
@@ -285,12 +286,20 @@ function Workbench({
     }
   }, []);
 
+  // Behind a zoomed pane: no polling, and a read as soon as it shows again.
+  const hidden = usePaneHidden();
+  const hiddenNow = useRef(hidden);
+  useEffect(() => {
+    const was = hiddenNow.current;
+    hiddenNow.current = hidden;
+    if (was && !hidden) void poll().then(() => resync());
+  }, [hidden, poll, resync]);
   useEffect(() => {
     let stop = false;
     // Not in the effect's own body: the read sets state when it lands.
     const first = setTimeout(() => void poll(true), 0);
     const t = setInterval(() => {
-      if (document.hidden || stop) return;
+      if (document.hidden || hiddenNow.current || stop) return;
       void poll().then((moved) => moved && void resync());
     }, POLL_MS);
     const onFocus = () => void poll().then(() => resync());
@@ -1071,3 +1080,6 @@ function AskDialog({
     </Dialog>
   );
 }
+
+/** Memoised: App redraws on focus moves and chat turns; a pane redraws only when its own props change. */
+export default memo(EditorPaneView);

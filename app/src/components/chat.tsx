@@ -78,7 +78,7 @@ import { agentSummary } from "@/lib/subagents";
 import { WorkingIndicator } from "@/components/working-indicator";
 import { turnPhase, useTurnStart } from "@/lib/working";
 import { pendingBatch } from "@/lib/permission-batch";
-import { foldedPermissions, isAutoAllowed } from "@/lib/permissions";
+import { foldedPermissions, isAutoAllowed, type PermissionEntry } from "@/lib/permissions";
 import { isRunning, transcriptRows, useGroupToolCalls } from "@/lib/tool-groups";
 import { FolderMenu } from "@/components/menus";
 import { useTranscript, useTranscripts } from "@/hooks/use-transcript";
@@ -104,6 +104,23 @@ type Props = {
   /** The split pane it is shown in: drafts from its transcript land in its own composer. */
   pane: string;
 };
+
+/**
+ * Scrollers to bring to their end on the next frame, every streaming chat's at once: all their heights
+ * are read, then all their positions written, so the frame lays out once however many chats stream
+ * (reading `scrollHeight` right after an append forces a layout, once per chat and per append).
+ */
+const toEnd = new Set<HTMLElement>();
+function scrollToEnd(el: HTMLElement) {
+  if (toEnd.size === 0)
+    requestAnimationFrame(() => {
+      const els = [...toEnd];
+      toEnd.clear();
+      const heights = els.map((e) => e.scrollHeight);
+      els.forEach((e, i) => (e.scrollTop = heights[i]));
+    });
+  toEnd.add(el);
+}
 
 export const Chat = memo(function Chat({ session, agents, project, onOpenProject, onLogin, pane }: Props) {
   const agent = agents.find((a) => a.id === session.accountId);
@@ -359,6 +376,53 @@ export const SHOWN = 200;
 /** Entries at the end that are always laid out (the rest skip layout while off screen). */
 const LIVE_TAIL = 3;
 
+const sameItems = <T,>(a: readonly T[], b: readonly T[]) => a.length === b.length && a.every((x, k) => x === b[k]);
+
+/**
+ * A run of tool calls folded into one row. Memoised on what it shows (its entries, which keep their
+ * identity until Rust replaces them, and their flags), so an append to the reply after it doesn't
+ * redraw the group and every card in it.
+ */
+const ToolGroupRow = memo(
+  function ToolGroupRow({
+    id,
+    indices,
+    tools,
+    inTurns,
+    running,
+    permissions,
+    onLogin,
+  }: {
+    id: string;
+    indices: number[];
+    tools: ToolEntry[];
+    inTurns: boolean[];
+    running: boolean[];
+    permissions: (PermissionEntry | undefined)[];
+    onLogin: (accountId: string) => void;
+  }) {
+    return (
+      <ToolGroup
+        id={id}
+        tools={tools}
+        running={running}
+        autoAllowed={permissions.filter(isAutoAllowed).length}
+        card={(k) => (
+          <TranscriptEntry entry={tools[k]} index={indices[k]} inTurn={inTurns[k]} live={false} permission={permissions[k]} onLogin={onLogin} />
+        )}
+      />
+    );
+  },
+  (a, b) =>
+    a.id === b.id &&
+    a.onLogin === b.onLogin &&
+    sameItems(a.indices, b.indices) &&
+    sameItems(a.tools, b.tools) &&
+    sameItems(a.inTurns, b.inTurns) &&
+    sameItems(a.running, b.running) &&
+    sameItems(a.permissions, b.permissions),
+);
+
 function Transcript({ sessionId, running, onLogin }: { sessionId: string; running: boolean; onLogin: (accountId: string) => void }) {
   const store = useTranscripts();
   const transcript = useTranscript(sessionId);
@@ -406,16 +470,15 @@ function Transcript({ sessionId, running, onLogin }: { sessionId: string; runnin
   const lastTop = useRef(0);
   const toBottom = useCallback(() => {
     const el = scroller.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (el) scrollToEnd(el);
   }, []);
-  const pin = useCallback(
-    (on: boolean) => {
-      pinned.current = on;
-      setAway(!on);
-      if (on) toBottom();
-    },
-    [toBottom],
-  );
+  const pin = useCallback((on: boolean) => {
+    pinned.current = on;
+    setAway(!on);
+    // The user asked for it (Jump to latest, a message sent): now, not on the next frame.
+    const el = scroller.current;
+    if (on && el) el.scrollTop = el.scrollHeight;
+  }, []);
 
   // Follow the stream only while the user is already at the bottom; a message they send brings them back.
   const seen = useRef(entries.length);
@@ -573,14 +636,17 @@ function Transcript({ sessionId, running, onLogin }: { sessionId: string; runnin
               );
             }
             const tools = row.indices.map((j) => entries[j]).filter((e): e is ToolEntry => e?.type === "tool");
+            const inTurns = row.indices.map(inTurnAt);
             return (
               <div key={`g${i}`} className={offScreen}>
-                <ToolGroup
+                <ToolGroupRow
                   id={`${sessionId}:${i}`}
+                  indices={row.indices}
                   tools={tools}
-                  running={row.indices.map((j, k) => isRunning(tools[k], inTurnAt(j)))}
-                  autoAllowed={tools.filter((t) => isAutoAllowed(folded.get(t.toolCallId))).length}
-                  card={(k) => entryAt(row.indices[k])}
+                  inTurns={inTurns}
+                  running={row.indices.map((_, k) => isRunning(tools[k], inTurns[k]))}
+                  permissions={tools.map((t) => folded.get(t.toolCallId))}
+                  onLogin={onLogin}
                 />
               </div>
             );

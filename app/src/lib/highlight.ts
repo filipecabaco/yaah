@@ -89,9 +89,15 @@ export function cachedTokens(code: string, lang: Language): ThemedToken[][] | un
 
 /**
  * One array of tokens per line, or null when the text is too big or the grammar can't load. The work
- * runs in slices of a few hundred lines, handing the thread back between them.
+ * runs in slices of a few hundred lines, handing the thread back between them. `cache: false` for a
+ * text that is still growing: each of its versions would push a finished one out of the cache.
  */
-export async function highlightTokens(code: string, lang: Language, isCurrent: () => boolean = () => true): Promise<ThemedToken[][] | null> {
+export async function highlightTokens(
+  code: string,
+  lang: Language,
+  isCurrent: () => boolean = () => true,
+  { cache = true }: { cache?: boolean } = {},
+): Promise<ThemedToken[][] | null> {
   if (!canHighlight(code)) return null;
   const hit = cachedTokens(code, lang);
   if (hit) return hit;
@@ -113,7 +119,7 @@ export async function highlightTokens(code: string, lang: Language, isCurrent: (
       state = hl.getLastGrammarState(res.tokens);
       if (i + CHUNK_LINES < lines.length) await yieldToUi();
     }
-    done.set(`${lang}\0${code}`, out);
+    if (cache) done.set(`${lang}\0${code}`, out);
     return out;
   } catch (e) {
     console.error("could not highlight", e);

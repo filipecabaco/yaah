@@ -188,6 +188,20 @@ export default function App() {
     },
     [closePane, focusedId, setPaneContent],
   );
+  /**
+   * Each pane's own callbacks, the same functions on every render: terminal, diff, editor and UI panes are
+   * memoised, so App redrawing (focus moving, a chat starting or ending a turn) doesn't redraw them.
+   */
+  const paneIds = panes.panes.map((p) => p.id).join(" ");
+  const callbacks = useMemo(
+    () =>
+      new Map(
+        paneIds.split(" ").map((id) => [id, { content: (next: Selection) => setPaneContent(id, next), close: () => closePaneById(id) }] as const),
+      ),
+    [paneIds, setPaneContent, closePaneById],
+  );
+  const paneCallbacks = (id: string) =>
+    callbacks.get(id) ?? { content: (next: Selection) => setPaneContent(id, next), close: () => closePaneById(id) };
   /** The sidebar's open terminal and diff panes: focus one, or close it. */
   const focusOpenPane = useCallback(
     (id: string) => {
@@ -446,11 +460,8 @@ export default function App() {
           focused={focused}
           chatTitle={c.chatId && y.sessions[c.chatId] ? displayTitle(y.sessions[c.chatId].title) : undefined}
           onBackToChat={terminals.toggleTerminal}
-          onContent={(next) => setPaneContent(p.id, next)}
-          onClose={() => {
-            if (panes.close(p.id)) focusPaneDom(panes.focusedId());
-            else setPaneContent(p.id, null);
-          }}
+          onContent={paneCallbacks(p.id).content}
+          onClose={paneCallbacks(p.id).close}
         />
       );
     } else if (c?.kind === "diff") {
@@ -461,8 +472,8 @@ export default function App() {
           content={c}
           chats={y.chatOrder}
           projects={y.orderedProjects}
-          onContent={(next) => setPaneContent(p.id, next)}
-          onClose={() => closePaneById(p.id)}
+          onContent={paneCallbacks(p.id).content}
+          onClose={paneCallbacks(p.id).close}
         />
       );
     } else if (c?.kind === "editor") {
@@ -474,15 +485,15 @@ export default function App() {
             content={c}
             chats={y.chatOrder}
             projects={y.orderedProjects}
-            onContent={(next) => setPaneContent(p.id, next)}
-            onClose={() => closePaneById(p.id)}
+            onContent={paneCallbacks(p.id).content}
+            onClose={paneCallbacks(p.id).close}
           />
         </Suspense>
       );
     } else if (c?.kind === "ui") {
       const s = y.sessions[c.chat];
       labels[p.id] = `UI from ${s?.title ?? "a chat"}`;
-      contents[p.id] = <UiPane pane={p.id} content={c} session={s} chatPane={chatPane(panes.layout, c.chat)} onClose={() => closePaneById(p.id)} />;
+      contents[p.id] = <UiPane pane={p.id} content={c} session={s} chatPane={chatPane(panes.layout, c.chat)} onClose={paneCallbacks(p.id).close} />;
     } else if (c?.kind === "picker") {
       labels[p.id] = "Open in this pane";
       contents[p.id] = (

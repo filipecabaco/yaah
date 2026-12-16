@@ -4,7 +4,7 @@
 // when the agent renders again with the same id the pane updates in place. Its forms answer and
 // share drafts exactly as inline (ui-entry.tsx `UiContent`). Closing it puts the UI back in the chat.
 import { PaneZoomButton } from "@/components/panes";
-import { useEffect, useMemo } from "react";
+import { memo, useEffect, useMemo } from "react";
 import { LayoutPanelTop, X } from "lucide-react";
 import { ChatContext } from "@/components/chat-context";
 import { UiBadges, UiContent } from "@/components/ui-entry";
@@ -19,7 +19,10 @@ import { uiTitle } from "@/lib/ui-title";
 
 type UiPaneContent = Extract<Selection, { kind: "ui" }>;
 
-export function UiPane({
+/** The UI itself, redrawn only when its entry changes: its chat's stream changes the transcript ~30 times a second. */
+const PaneUiContent = memo(UiContent);
+
+function UiPaneView({
   pane,
   content,
   session,
@@ -48,9 +51,14 @@ export function UiPane({
   const name = entry ? uiTitle(entry) : "UI";
   const chatTitle = session ? displayTitle(session.title) : undefined;
   const view = useMemo<UiView>(() => ({ expanded: true, name }), [name]);
+  // From plain values: the session object is new with every change to the chat (a turn starting, a queue).
+  const has = !!session;
+  const cwd = session?.cwd;
+  const busy = session?.running;
+  const inProject = !!session?.projectId;
   const chat = useMemo(
-    () => (session ? { sessionId, cwd: session.cwd, busy: session.running, pane: chatPane, inProject: !!session.projectId } : null),
-    [session, sessionId, chatPane],
+    () => (has ? { sessionId, cwd: cwd ?? "", busy: !!busy, pane: chatPane, inProject } : null),
+    [has, sessionId, cwd, busy, chatPane, inProject],
   );
 
   // What the sidebar lists this pane as.
@@ -64,7 +72,7 @@ export function UiPane({
     body = (
       <ChatContext.Provider value={chat}>
         <div className="h-full">
-          <UiContent entry={entry} index={index} sessionId={sessionId} view={view} />
+          <PaneUiContent entry={entry} index={index} sessionId={sessionId} view={view} />
         </div>
       </ChatContext.Provider>
     );
@@ -102,3 +110,6 @@ export function UiPane({
     </div>
   );
 }
+
+/** Memoised: App redraws on focus moves and chat turns; a pane redraws only when its own props change. */
+export const UiPane = memo(UiPaneView);

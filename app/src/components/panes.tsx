@@ -16,6 +16,7 @@ import {
   type ReactNode,
 } from "react";
 import { Maximize2, Minimize2, X } from "lucide-react";
+import { PaneHidden } from "@/components/pane-hidden";
 import { Hint } from "@/components/shortcuts";
 import { Button } from "@/components/ui/button";
 import { clampRatio, paneRects, panesOf, setRatio, splitRects, type Layout, type Rect, type Split } from "@/lib/layout";
@@ -95,7 +96,12 @@ export function PaneGrid({
             aria-hidden={behind || undefined}
             inert={behind}
             tabIndex={-1}
-            className={cn("group/pane absolute flex overflow-hidden bg-background outline-none", behind && "invisible", zoom === p.id && "z-10")}
+            // `contain: strict`: a pane has its own size, so what changes inside it (a streaming chat) lays out that pane, not the grid.
+            className={cn(
+              "group/pane absolute flex overflow-hidden bg-background [contain:strict] outline-none",
+              behind && "invisible",
+              zoom === p.id && "z-10",
+            )}
             style={box(zoom === p.id ? full : rects.get(p.id)!)}
             // The close and zoom buttons act on their own pane without first making it the focused one.
             onPointerDownCapture={(e) => {
@@ -103,9 +109,11 @@ export function PaneGrid({
             }}
             onFocusCapture={() => onFocus(p.id)}
           >
-            <PaneZoomScope zoomed={zoom === p.id} toggle={many && onToggleZoom ? () => onToggleZoom(p.id) : undefined}>
-              {contents[p.id]}
-            </PaneZoomScope>
+            <PaneHidden.Provider value={behind}>
+              <PaneZoomScope zoomed={zoom === p.id} toggle={many && onToggleZoom ? () => onToggleZoom(p.id) : undefined}>
+                {contents[p.id]}
+              </PaneZoomScope>
+            </PaneHidden.Provider>
             {/* Top-right of the pane, over its header row (chats leave room for it). Terminals, diffs, editors and UIs carry their own. */}
             {many && ownButtons && (
               <div className="absolute top-2 right-2 z-30 flex gap-1 text-muted-foreground opacity-60 group-focus-within/pane:opacity-100 group-hover/pane:opacity-100 group-data-zoomed/pane:opacity-100 has-focus-visible:opacity-100">
@@ -200,15 +208,21 @@ function Divider({
     if (!area || px <= 0) return;
     const origin = row ? area.left + rect.x * area.width : area.top + rect.y * area.height;
     let ratio = split.ratio;
+    // One resize a frame, however fast the pointer reports (120 Hz on ProMotion): each one lays out every pane.
+    let frame = 0;
     const move = (ev: globalThis.PointerEvent) => {
       ratio = clamp(((row ? ev.clientX : ev.clientY) - origin) / px);
-      onDrag(ratio);
+      frame ||= requestAnimationFrame(() => {
+        frame = 0;
+        onDrag(ratio);
+      });
     };
     const up = () => {
       stop.current?.();
       onDone(ratio);
     };
     stop.current = () => {
+      cancelAnimationFrame(frame);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);

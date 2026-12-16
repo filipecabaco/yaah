@@ -3,7 +3,7 @@
 // comes back after a restart names a shell that's gone, so it opens a new one in the
 // same folder and says so; processes don't outlive the app.
 import { PaneZoomButton } from "@/components/panes";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { ExternalLink, Maximize2, MessageSquare, Minimize2, RotateCcw, SquareTerminal, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -52,7 +52,7 @@ export const QUICK_EXIT_MS = 1000;
 const EXPAND_KEYS = [MOD, SHIFT, "Enter"];
 const isExpandKey = (e: KeyboardEvent) => e.key === "Enter" && e.shiftKey && !e.altKey && (isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey);
 
-export function TerminalPane({
+function TerminalPaneView({
   pane,
   content,
   focused,
@@ -323,3 +323,6 @@ export function TerminalPane({
     </div>
   );
 }
+
+/** Memoised: App redraws on focus moves and chat turns; a pane redraws only when its own props change. */
+export const TerminalPane = memo(TerminalPaneView);

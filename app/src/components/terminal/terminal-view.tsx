@@ -15,6 +15,8 @@ import { onThemeChange, readTerminalFont, readTerminalTheme } from "./theme";
 
 /** Acknowledge at least this often (bytes drawn), so Rust's reader never waits long. */
 const ACK_EVERY = 64 << 10;
+/** How long a terminal's size must hold before the shell is told (a divider drag resizes it every frame). */
+const PTY_RESIZE_SETTLE_MS = 100;
 
 export type TerminalViewProps = {
   /** The terminal to show (`terminal_open`'s id, or an agent's `terminalId`). */
@@ -77,6 +79,7 @@ export function TerminalView({
     let engine: TerminalEngine | null = null;
     let disposed = false;
     let viewer: number | null = null;
+    let ptyTimer: ReturnType<typeof setTimeout> | undefined;
     let unacked = 0;
     let ackTimer: ReturnType<typeof setTimeout> | null = null;
     // Frames that arrive before the engine is up.
@@ -131,8 +134,12 @@ export function TerminalView({
         scrollback,
         size,
         onData: (d) => void terminalApi.write(terminalId, d).catch((e: unknown) => console.error("terminal write", e)),
+        // The view fits every frame; the shell hears the size once it settles (each resize is a SIGWINCH that
+        // makes shells and full-screen programs redraw, many times over while a divider is dragged).
         onResize: (cols, rows) => {
-          if (interactive && !info?.agent) void terminalApi.resize(terminalId, cols, rows).catch(() => undefined);
+          if (!interactive || info?.agent) return;
+          clearTimeout(ptyTimer);
+          ptyTimer = setTimeout(() => void terminalApi.resize(terminalId, cols, rows).catch(() => undefined), PTY_RESIZE_SETTLE_MS);
         },
         onClipboardWrite: (text) =>
           allowClipboard.current
@@ -202,6 +209,7 @@ export function TerminalView({
       el.removeEventListener("keydown", onKey);
       if (fitFrame) cancelAnimationFrame(fitFrame);
       if (ackTimer) clearTimeout(ackTimer);
+      clearTimeout(ptyTimer);
       if (viewer != null) void terminalApi.detach(terminalId, viewer).catch(() => undefined);
       engine?.dispose();
       cb.current.onEngine?.(null);
