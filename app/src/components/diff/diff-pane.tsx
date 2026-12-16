@@ -3,7 +3,9 @@
 // Rust reads everything (sources/git.rs `working_view`: repo detection, the diff in a mode, a
 // fingerprint); this polls with that fingerprint, so a quiet repo costs one `git status` and a
 // change refreshes the files list, keeping what was ticked as viewed. Read-only: no staging.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { usePaneHidden } from "@/components/pane-hidden";
+import { PaneZoomButton } from "@/components/panes";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { ExternalLink, FolderSearch, GitCompare, RefreshCw, X } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { TerminalFolders } from "@/components/terminal/terminal-folders";
@@ -41,7 +43,7 @@ const EMPTY: Record<DiffMode, string> = {
 
 const FILL = { expanded: true };
 
-export function DiffPane({
+function DiffPaneView({
   pane,
   content,
   chats,
@@ -96,13 +98,21 @@ export function DiffPane({
     [cwd],
   );
 
-  // On mount and whenever what is compared changes; then while the window is in sight, every few seconds.
+  // On mount and whenever what is compared changes; then while the window and the pane are in sight
+  // (not behind a zoomed pane), every few seconds, and at once when the pane shows again.
+  const hidden = usePaneHidden();
+  const hiddenNow = useRef(hidden);
+  useEffect(() => {
+    const was = hiddenNow.current;
+    hiddenNow.current = hidden;
+    if (was && !hidden && cwd) void load(false);
+  }, [hidden, cwd, load]);
   useEffect(() => {
     // Not in the effect's own body: the read sets state when it lands.
     const first = setTimeout(() => void load(true), 0);
     if (!cwd) return () => clearTimeout(first);
     const t = setInterval(() => {
-      if (!document.hidden) void load(false);
+      if (!document.hidden && !hiddenNow.current) void load(false);
     }, POLL_MS);
     const onVisible = () => !document.hidden && void load(false);
     document.addEventListener("visibilitychange", onVisible);
@@ -219,6 +229,7 @@ export function DiffPane({
             <ExternalLink />
           </Button>
         )}
+        <PaneZoomButton />
         <Button size="icon-xs" variant="ghost" title="Close the pane" aria-label="Close diff pane" onClick={onClose}>
           <X />
         </Button>
@@ -301,3 +312,6 @@ export function DiffPane({
     </div>
   );
 }
+
+/** Memoised: App redraws on focus moves and chat turns; a pane redraws only when its own props change. */
+export const DiffPane = memo(DiffPaneView);

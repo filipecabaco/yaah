@@ -29,14 +29,15 @@ export function onOpenComponent(cb: (name: string) => void): () => void {
 
 const OPEN_MCP = "yaah:open-mcp";
 
-/** Ask the app to open the MCP server manager (`/mcp`). */
-export function openMcpManager() {
-  window.dispatchEvent(new Event(OPEN_MCP));
+/** Ask the app to open the MCP server manager (`/mcp`): for chat `sessionId`, what its agent runs; else yaah's list. */
+export function openMcpManager(sessionId?: string) {
+  window.dispatchEvent(new CustomEvent<string | undefined>(OPEN_MCP, { detail: sessionId }));
 }
 
-export function onOpenMcpManager(cb: () => void): () => void {
-  window.addEventListener(OPEN_MCP, cb);
-  return () => window.removeEventListener(OPEN_MCP, cb);
+export function onOpenMcpManager(cb: (sessionId: string | undefined) => void): () => void {
+  const listener = (e: Event) => cb((e as CustomEvent<string | undefined>).detail);
+  window.addEventListener(OPEN_MCP, listener);
+  return () => window.removeEventListener(OPEN_MCP, listener);
 }
 
 const SWITCH_AGENT = "yaah:switch-agent";

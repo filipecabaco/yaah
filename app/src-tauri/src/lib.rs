@@ -1,4 +1,13 @@
 pub mod accounts;
+
+/// Bytes (a digest) as lowercase hex. sha2 0.11's digests no longer format with `{:x}`.
+pub(crate) fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+    bytes.iter().fold(String::with_capacity(bytes.len() * 2), |mut s, b| {
+        let _ = write!(s, "{b:02x}");
+        s
+    })
+}
 pub mod acp;
 pub mod acp_terminals;
 pub mod agent_conformance;
@@ -166,6 +175,8 @@ pub fn run() {
             data_commands::test_mcp_server,
             data_commands::mcp_import_candidates,
             data_commands::mcp_status,
+            data_commands::mcp_chat_status,
+            data_commands::mcp_move_to_yaah,
             data_commands::mcp_login,
             data_commands::mcp_logout,
             data_commands::mcp_sign_in_kind,

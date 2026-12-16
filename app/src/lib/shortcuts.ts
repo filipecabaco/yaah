@@ -22,6 +22,7 @@ export type ShortcutId =
   | "splitDown"
   | "closePane"
   | "balancePanes"
+  | "zoomPane"
   | "newTerminal"
   | "toggleTerminal"
   | "focusPane"
@@ -48,6 +49,8 @@ export const SHORTCUTS: Record<ShortcutId, Shortcut> = {
   closePane: { label: "Close the pane", keys: [MOD, "W"], code: "KeyW" },
   // Ghostty's "equalize splits" keys; matched in shortcutFor, since it takes both modifiers.
   balancePanes: { label: "Balance the panes: every pane the same size", keys: isMac ? [CTRL, MOD, "="] : [MOD, CTRL, "="] },
+  // Ghostty's "toggle split zoom" keys; matched in shortcutFor, since Enter has no letter to fall back on.
+  zoomPane: { label: "Expand the pane to fill the window, or back to the split", keys: [MOD, SHIFT, "↩"] },
   newTerminal: { label: "New terminal to the right, in this pane's folder", keys: [MOD, "T"], code: "KeyT" },
   toggleTerminal: { label: "Switch between the agent and a terminal in its folder", keys: [MOD, "J"], code: "KeyJ" },
   focusPane: { label: "Move to the next pane over", keys: [MOD, ALT, "←↑↓→"] },
@@ -98,6 +101,7 @@ export function shortcutFor(e: KeyboardEvent): ShortcutHit | null {
   if (e.code === "NumpadAdd" || (e.shiftKey && is("Equal", "+"))) return { id: "sizeUp" };
   if (e.code === "NumpadSubtract") return e.shiftKey ? null : { id: "sizeDown" };
   if (e.code === "Numpad0") return e.shiftKey ? null : { id: "sizeReset" };
+  if (e.key === "Enter" || e.code === "Enter" || e.code === "NumpadEnter") return e.shiftKey ? { id: "zoomPane" } : null;
   const digit = /^Digit([1-9])$/.exec(e.code) ?? (!e.code ? /^([1-9])$/.exec(e.key) : null);
   if (digit) return e.shiftKey ? null : { id: "jumpChat", n: Number(digit[1]) };
   for (const [id, s] of Object.entries(SHORTCUTS)) {
@@ -116,6 +120,7 @@ const IN_TERMINAL = new Set<ShortcutId>([
   "toggleTerminal",
   "focusPane",
   "balancePanes",
+  "zoomPane",
   "sizeUp",
   "sizeDown",
   "sizeReset",
@@ -149,6 +154,8 @@ export function terminalShortcut(e: KeyboardEvent): ShortcutHit | null {
     if (hit && SIZE_KEYS.has(hit.id)) return hit;
   }
   if (!e.ctrlKey || !e.shiftKey || e.metaKey) return null;
+  // Ctrl+Shift+Enter, already with Shift, so it isn't unshifted below.
+  if (e.key === "Enter") return { id: "zoomPane" };
   const unshifted = { key: e.key.toLowerCase(), code: e.code, ctrlKey: true, metaKey: false, altKey: false, shiftKey: false } as KeyboardEvent;
   const hit = shortcutFor(unshifted);
   return hit && IN_TERMINAL.has(hit.id) && hit.id !== "splitDown" ? hit : null;

@@ -2,7 +2,8 @@
 // is `{ kind: "terminal", cwd, id, projectId }` (layout.ts, saved with the layout). A pane that
 // comes back after a restart names a shell that's gone, so it opens a new one in the
 // same folder and says so; processes don't outlive the app.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { PaneZoomButton } from "@/components/panes";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { ExternalLink, Maximize2, MessageSquare, Minimize2, RotateCcw, SquareTerminal, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -51,7 +52,7 @@ export const QUICK_EXIT_MS = 1000;
 const EXPAND_KEYS = [MOD, SHIFT, "Enter"];
 const isExpandKey = (e: KeyboardEvent) => e.key === "Enter" && e.shiftKey && !e.altKey && (isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey);
 
-export function TerminalPane({
+function TerminalPaneView({
   pane,
   content,
   focused,
@@ -242,6 +243,7 @@ export function TerminalPane({
             <Maximize2 />
           </Button>
         )}
+        <PaneZoomButton />
         <Button size="icon-xs" variant="ghost" title="Close the pane" aria-label="Close terminal pane" onClick={onClose}>
           <X />
         </Button>
@@ -321,3 +323,6 @@ export function TerminalPane({
     </div>
   );
 }
+
+/** Memoised: App redraws on focus moves and chat turns; a pane redraws only when its own props change. */
+export const TerminalPane = memo(TerminalPaneView);

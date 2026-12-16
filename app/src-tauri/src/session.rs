@@ -229,6 +229,17 @@ pub struct Notice {
     pub mcp_server: Option<String>,
 }
 
+/// A chat's MCP setting, for `/mcp` (`Hub::mcp_context`).
+#[derive(Debug, Clone)]
+pub struct McpContext {
+    pub agent_id: String,
+    pub cwd: String,
+    /// (http, sse) while the agent runs; unknown otherwise.
+    pub caps: Option<(bool, bool)>,
+    /// The latest notice about each MCP server, oldest first.
+    pub notices: Vec<Notice>,
+}
+
 /// How far a new chat got (`session-starting` events): the agent's process starting and
 /// `initialize` (only when it wasn't running), then `session/new`: with the MCP servers it
 /// starts meanwhile, when it has any.
@@ -2122,6 +2133,24 @@ impl Hub {
         self.starting.lock().unwrap().entry(account_id.to_owned()).or_default().clone()
     }
 
+    /// What `/mcp` shows for chat `session_id`: its agent and folder, the agent's MCP capabilities while it
+    /// runs (http, sse), and the latest MCP notice the chat got about each server, by server name.
+    pub fn mcp_context(&self, session_id: &str) -> Result<McpContext, String> {
+        let (agent_id, cwd, notices) = self.shared.with(session_id, |s| {
+            let mut notices: Vec<Notice> = vec![];
+            for entry in &s.entries {
+                let Entry::Notices { items } = &**entry else { continue };
+                for n in items.iter().filter(|n| n.mcp_server.is_some()) {
+                    notices.retain(|o| o.mcp_server != n.mcp_server);
+                    notices.push(n.clone());
+                }
+            }
+            (s.info.account_id.clone(), s.info.cwd.clone(), notices)
+        })?;
+        let caps = self.live_agent(&agent_id).map(|a| (a.caps.mcp_http, a.caps.mcp_sse));
+        Ok(McpContext { agent_id, cwd, caps, notices })
+    }
+
     fn live_agent(&self, account_id: &str) -> Option<Agent> {
         self.agents.lock().unwrap().get(account_id).filter(|a| a.conn.is_alive()).cloned()
     }
@@ -2640,7 +2669,7 @@ pub fn random_token() -> String {
 fn file_name(id: &str) -> String {
     use sha2::{Digest, Sha256};
     let plain = (1..=128).contains(&id.len()) && !id.starts_with('.') && id.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
-    if plain { format!("{id}.json") } else { format!("{:x}.json", Sha256::digest(id)) }
+    if plain { format!("{id}.json") } else { format!("{}.json", crate::hex(&Sha256::digest(id))) }
 }
 
 /// A project's brief, found through the chat's folders (the project's context

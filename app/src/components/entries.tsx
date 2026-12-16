@@ -78,7 +78,7 @@ export const TranscriptEntry = memo(function TranscriptEntry({ entry, index, inT
     case "user":
       return <UserMessage entry={entry} />;
     case "agent":
-      return <AgentMessage entry={entry} />;
+      return <AgentMessage entry={entry} live={live} />;
     case "thought":
       return <Thought entry={entry} live={live} />;
     case "tool":
@@ -160,7 +160,7 @@ function UserMessage({ entry }: { entry: Of<"user"> }) {
  * readable measure (a fixed width, so it doesn't widen as text streams in, and charts or diagrams
  * inside have a width to fill); `.agent-reply` in index.css loosens the prose spacing inside.
  */
-function AgentMessage({ entry }: { entry: Of<"agent"> }) {
+function AgentMessage({ entry, live }: { entry: Of<"agent">; live: boolean }) {
   const chat = useChat();
   const pane = chat?.pane;
   const images = entry.images ?? [];
@@ -179,7 +179,7 @@ function AgentMessage({ entry }: { entry: Of<"agent"> }) {
           data-align="start"
           className="agent-reply group/copy relative w-fit max-w-[min(140ch,100%)] rounded-lg bg-muted/50 px-4 py-3 text-sm leading-relaxed [overflow-wrap:anywhere]"
         >
-          <Markdown>{entry.text}</Markdown>
+          <Markdown live={live}>{entry.text}</Markdown>
           <CopyButton text={entry.text} label="Copy reply" className={COPY_CORNER} />
         </div>
       </CopyMenu>

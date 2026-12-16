@@ -158,8 +158,8 @@ describe("themes", () => {
   });
 
   it("uses a theme's own colours where they pass (Tokyo Night's charts, Dracula's terminal)", () => {
-    expect(chartPaletteFor(toPalette(tokyoNight as VsCodeTheme)).source).toBe("theme charts");
-    expect(chartPaletteFor(toPalette(dracula as VsCodeTheme)).source).toBe("terminal ANSI");
+    expect(chartPaletteFor(toPalette(tokyoNight)).source).toBe("theme charts");
+    expect(chartPaletteFor(toPalette(dracula)).source).toBe("terminal ANSI");
     // Nord's are pastel: below the chroma floor, so they read as gray. yaah's, nudged, instead.
     const n = chartPaletteFor(toPalette(nord));
     expect(n.source).toBe("yaah");

@@ -8,6 +8,7 @@ import {
   type McpServer,
   type McpServerDraft,
   type McpServerInfo,
+  type McpChatStatus,
   type McpStatus,
   type McpTestReport,
 } from "@/lib/api";
@@ -186,6 +187,42 @@ function fromDraft(d: McpServerDraft): McpServer {
 
 export function mcpReplies(m: Mock): Replies {
   const { state } = m;
+  /** Claude's own servers in the mock (its user config, and one local to the chat's folder). */
+  let agentOwn: { name: string; transport: "stdio" | "http"; scope: "user" | "local"; command: string; url: string }[] = [
+    { name: "sentry", transport: "http", scope: "user", command: "", url: "https://mcp.sentry.dev/mcp" },
+    { name: "postgres", transport: "stdio", scope: "local", command: "npx", url: "" },
+    // Also in yaah's list: Claude's copy runs, so yaah's isn't given.
+    { name: "linear", transport: "stdio", scope: "local", command: "npx", url: "" },
+  ];
+  // What `/mcp` shows of yaah's list: every HTTP server wants a login until it has one (the mock's login takes a moment).
+  const yaahStatuses = (): McpStatus[] =>
+    state.mcpServers.map((s) => {
+      const loggedIn = logins.has(s.name);
+      const state_ = !s.enabled ? "disabled" : s.name.includes("fail") ? "failed" : s.transport === "http" && !loggedIn ? "needs-login" : "connected";
+      return {
+        name: s.name,
+        transport: s.transport,
+        state: state_,
+        tools:
+          state_ === "connected"
+            ? [
+                { name: "list_things", description: null },
+                { name: "get_thing", description: null },
+              ]
+            : [],
+        detail:
+          state_ === "needs-login"
+            ? "HTTP 401 Unauthorized (it wants a login: use Log in in `/mcp`, or add an Authorization header)"
+            : state_ === "failed"
+              ? "the server didn't answer within 20s"
+              : null,
+        loggedIn,
+        enabled: s.enabled,
+        origin: "yaah",
+        used: true,
+        movable: false,
+      };
+    });
   const taken = (name: string) => state.mcpServers.some((s) => s.name === name);
   const stored = (d: McpServerDraft) => state.mcpServers.find((s) => s.name === (d.original ?? d.name.trim()));
   return {
@@ -237,36 +274,61 @@ export function mcpReplies(m: Mock): Replies {
     // What `/mcp` shows: every HTTP server wants a login until it has one (the mock's login takes a moment).
     mcp_status: async (): Promise<McpStatus[]> => {
       await new Promise((r) => setTimeout(r, 400));
-      return state.mcpServers.map((s) => {
-        const loggedIn = logins.has(s.name);
-        const state_ = !s.enabled
-          ? "disabled"
-          : s.name.includes("fail")
-            ? "failed"
-            : s.transport === "http" && !loggedIn
-              ? "needs-login"
-              : "connected";
-        return {
-          name: s.name,
-          transport: s.transport,
-          state: state_,
-          tools:
-            state_ === "connected"
-              ? [
-                  { name: "list_things", description: null },
-                  { name: "get_thing", description: null },
-                ]
-              : [],
-          detail:
-            state_ === "needs-login"
-              ? "HTTP 401 Unauthorized (it wants a login: use Log in in `/mcp`, or add an Authorization header)"
-              : state_ === "failed"
-                ? "the server didn't answer within 20s"
-                : null,
-          loggedIn,
-          enabled: s.enabled,
-        };
+      return yaahStatuses();
+    },
+    // `/mcp` from a chat: Claude's own servers (a user one yaah can take over, a local one), yaah's (one
+    // shadowed by Claude's copy), and a claude.ai connector the chat reported needing a sign-in.
+    mcp_chat_status: async (): Promise<McpChatStatus> => {
+      await new Promise((r) => setTimeout(r, 400));
+      const own: McpStatus[] = agentOwn.map((o) => ({
+        name: o.name,
+        transport: o.transport,
+        state: o.transport === "http" ? "agent" : "connected",
+        tools: o.transport === "http" ? [] : [{ name: "query", description: null }],
+        detail: o.transport === "http" ? "Claude signs in to it itself; yaah can't see that login." : null,
+        loggedIn: false,
+        enabled: true,
+        origin: "agent",
+        scope: o.scope,
+        path: `${home}/.claude.json`,
+        used: true,
+        movable: o.scope === "user",
+      }));
+      const yaah = yaahStatuses().map((s): McpStatus => {
+        const theirs = agentOwn.find((o) => o.name === s.name);
+        return theirs
+          ? {
+              ...s,
+              state: "unused",
+              tools: [],
+              detail: null,
+              used: false,
+              note: `Claude runs its own copy, \`${theirs.name}\` from ${theirs.scope === "user" ? "its user config" : "its config for this folder"}, instead`,
+            }
+          : s;
       });
+      const reported: McpStatus = {
+        name: "claude.ai Gmail",
+        transport: "http",
+        state: "needs-login",
+        tools: [],
+        detail: null,
+        loggedIn: false,
+        enabled: true,
+        origin: "reported",
+        used: true,
+        movable: false,
+        note: "Claude brings it itself (not in a config file yaah reads), so only Claude can change it",
+        reported: { severity: "warning", title: 'MCP server "claude.ai Gmail" needs authentication', mcpServer: "claude.ai Gmail" },
+      };
+      return { agentId: "claude", agentLabel: "Claude", agentPreset: "claude", running: true, servers: [...own, ...yaah, reported] };
+    },
+    mcp_move_to_yaah: ({ name }: { name: string }) => {
+      const o = agentOwn.find((x) => x.name === name);
+      if (!o || o.scope !== "user") throw new Error(`\`${name}\` isn't in Claude's user config any more.`);
+      agentOwn = agentOwn.filter((x) => x !== o);
+      if (!state.mcpServers.some((s) => s.name === name))
+        state.mcpServers.push({ name, transport: o.transport, command: o.command, args: [], env: {}, url: o.url, headers: {}, enabled: true });
     },
     mcp_login: async ({ name }: { name: string }) => {
       await new Promise((r) => setTimeout(r, 1200));

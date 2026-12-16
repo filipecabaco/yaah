@@ -1094,12 +1094,38 @@ export type McpTestReport = {
 export type McpStatus = {
   name: string;
   transport: McpTransport;
-  state: "connected" | "needs-login" | "failed" | "disabled";
+  /**
+   * `agent`: the agent starts it and yaah can't check it (signs in itself, or a Codex server);
+   * `unused`: the chat's agent doesn't run it (`note` says why).
+   */
+  state: "connected" | "needs-login" | "failed" | "disabled" | "agent" | "unused";
   tools: { name: string; description: string | null }[];
   detail: string | null;
   /** yaah holds a login for it (HTTP servers). */
   loggedIn: boolean;
   enabled: boolean;
+  /** yaah's list, the agent's own config, or known only from what the chat reported (a claude.ai connector). */
+  origin: "yaah" | "agent" | "reported";
+  /** The agent's config it is in (mcp_servers/own.rs). */
+  scope?: "user" | "local" | "project" | "codex";
+  path?: string;
+  /** The chat's agent runs it. */
+  used: boolean;
+  /** Why the chat's agent doesn't run it, or what to know about it. */
+  note?: string;
+  /** What the chat reported about it when it started. */
+  reported?: Notice;
+  /** yaah can take it over from the agent's config (`moveToYaah`). */
+  movable: boolean;
+};
+/** `/mcp` from a chat: what its agent runs (data_commands.rs `McpChatStatus`). */
+export type McpChatStatus = {
+  agentId: string;
+  agentLabel: string;
+  agentPreset: string;
+  /** The agent is running: a change takes effect once it restarts. */
+  running: boolean;
+  servers: McpStatus[];
 };
 /** A server found in another tool's config. Carries no env or header values. */
 export type McpImportCandidate = {
@@ -1126,6 +1152,10 @@ export const mcpApi = {
   test: (draft: McpServerDraft) => invoke<McpTestReport>("test_mcp_server", { draft }),
   /** Connects to every saved server and says how it went (a few seconds). */
   status: () => invoke<McpStatus[]>("mcp_status"),
+  /** What chat `sessionId`'s agent runs: its own config's servers and yaah's, with what the chat reported. */
+  chatStatus: (sessionId: string) => invoke<McpChatStatus>("mcp_chat_status", { sessionId }),
+  /** Import a Claude user-scope server into yaah and remove it from Claude's config (`claude mcp remove`). */
+  moveToYaah: (sessionId: string, name: string) => invoke<void>("mcp_move_to_yaah", { sessionId, name }),
   /** Opens the browser on the server's login page; resolves when the login is done (or fails, or times out after 3 minutes). */
   login: (name: string) => invoke<void>("mcp_login", { name }),
   logout: (name: string) => invoke<void>("mcp_logout", { name }),

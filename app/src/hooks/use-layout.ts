@@ -45,13 +45,28 @@ export function useLayout() {
   // Drafts and ⌘L find the focused pane's composer through chat-context; set before children mount.
   setFocusedPane(layout.focused);
 
-  const apply = useCallback((f: (l: Layout) => Layout) => {
-    const next = f(current.current);
-    if (next === current.current) return next;
-    current.current = next;
-    setLayout(next);
-    return next;
+  // The pane zoomed to fill the main area (tmux's zoom, Ghostty's split zoom), the others kept behind
+  // it. View state only: not saved, and gone once the focus moves or a pane opens or closes.
+  const [zoomed, setZoomedState] = useState<string | null>(null);
+  const zoomedNow = useRef<string | null>(null);
+  const setZoomed = useCallback((id: string | null) => {
+    zoomedNow.current = id;
+    setZoomedState(id);
   }, []);
+
+  const apply = useCallback(
+    (f: (l: Layout) => Layout) => {
+      const before = current.current;
+      const next = f(before);
+      if (next === before) return next;
+      current.current = next;
+      setLayout(next);
+      const z = zoomedNow.current;
+      if (z && (next.focused !== z || panesOf(next.root).length !== panesOf(before.root).length)) setZoomed(null);
+      return next;
+    },
+    [setZoomed],
+  );
 
   useEffect(() => {
     let stale = false;
@@ -154,7 +169,21 @@ export function useLayout() {
       },
       resize: (splitId: string, ratio: number) => void apply((l) => setRatio(l, splitId, ratio)),
       /** Every pane the same size along its row or column (Ghostty's "equalize splits"). */
-      balance: () => void apply(balance),
+      balance: () => {
+        setZoomed(null);
+        apply(balance);
+      },
+      /**
+       * Zoom pane `id` (the focused one by default) to fill the main area, focusing it; or, when it's
+       * already zoomed, back to the split. Nothing to zoom with a single pane.
+       */
+      toggleZoom: (id?: string) => {
+        const target = id ?? current.current.focused;
+        if (zoomedNow.current === target) return void setZoomed(null);
+        if (panesOf(current.current.root).length < 2 || !findPane(current.current, target)) return;
+        apply((l) => focusPane(l, target));
+        setZoomed(target);
+      },
       mapContents: (f: (c: Selection) => Selection) => void apply((l) => mapContents(l, f)),
       /** Close every pane `keep` rejects (a deleted chat's UI panes); a single home pane when none is left. */
       prune: (keep: (c: Selection) => boolean) => void apply((l) => prune(l, keep)),
@@ -178,9 +207,9 @@ export function useLayout() {
         if (w !== sidebarNow.current.width) putSidebar({ ...sidebarNow.current, width: w });
       },
     }),
-    [apply, setPaneContent, putSidebar],
+    [apply, setPaneContent, putSidebar, setZoomed],
   );
 
   const panes = useMemo(() => panesOf(layout.root), [layout.root]);
-  return { layout, panes, focused: focusedPane(layout), sidebar, loaded, ...ops };
+  return { layout, panes, focused: focusedPane(layout), zoomed: panes.length > 1 ? zoomed : null, sidebar, loaded, ...ops };
 }

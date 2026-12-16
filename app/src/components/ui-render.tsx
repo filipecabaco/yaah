@@ -4,6 +4,7 @@
 // primitives. It runs no agent code; everything here is data mapped onto
 // shadcn, and every prop is read from `unknown` through lib/narrow.
 import { Component, Suspense, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { usePaneHidden } from "@/components/pane-hidden";
 import { ArrowDownRight, ArrowRight, ArrowUpRight, ChevronRight, ExternalLink, Globe, RotateCw } from "lucide-react";
 import { CodeBlock } from "@/components/code-block";
 import { Markdown, SafeImage } from "@/components/markdown";
@@ -909,11 +910,14 @@ function LiveSource({
     return () => io.disconnect();
   }, []);
 
+  // Behind a zoomed pane counts as off screen (it is still laid out, so the observer says it's in view).
+  const paneHidden = usePaneHidden();
+  const visible = onScreen && !paneHidden;
   useEffect(() => {
     let stop = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     // Off screen after a first reading: wait until it scrolls back.
-    if (!onScreen && seen.current) return;
+    if (!visible && seen.current) return;
     const next = (ms: number) => {
       if (!stop) timer = setTimeout(() => void read(), ms);
     };
@@ -938,7 +942,7 @@ function LiveSource({
       stop = true;
       clearTimeout(timer);
     };
-  }, [key, session, interval, keep, paused, nonce, onScreen]);
+  }, [key, session, interval, keep, paused, nonce, visible]);
 
   const name = typeof as === "string" && as ? as : "data";
   // Expanded, what it feeds fills the dialog (a diff review grows to its height).

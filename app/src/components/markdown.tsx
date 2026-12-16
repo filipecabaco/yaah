@@ -168,13 +168,17 @@ const components: Components = {
 /** Parsed blocks by their text, across every message (React elements can be shown again anywhere). */
 const parsed = new Lru<string, ReactNode>(2000);
 
-/** One block's elements, from the cache or parsed now. */
-const Block = memo(function Block({ text }: { text: string }) {
+/**
+ * One block's elements, from the cache or parsed now. `open`: the last block of a message still being
+ * written, which changes with every append: not cached, or its partial versions would push finished
+ * blocks out of the cache.
+ */
+const Block = memo(function Block({ text, open = false }: { text: string; open?: boolean }) {
   let out = parsed.get(text);
   if (out === undefined) {
     // react-markdown's `Markdown` is a plain function of its options (no hooks), so its elements can be kept.
     out = renderMdx(text, components);
-    parsed.set(text, out);
+    if (!open) parsed.set(text, out);
   }
   return out;
 });
@@ -199,7 +203,7 @@ function Frontmatter({ yaml }: { yaml: string }) {
   );
 }
 
-function Rendered({ text, whole }: { text: string; whole: boolean }) {
+function Rendered({ text, whole, live = false }: { text: string; whole: boolean; live?: boolean }) {
   const doc = useMemo(() => prepare(text, whole), [text, whole]);
   return (
     <div className="markdown">
@@ -208,15 +212,16 @@ function Rendered({ text, whole }: { text: string; whole: boolean }) {
         // The newline react-markdown puts between top-level blocks, so the DOM is the same as one whole render.
         <Fragment key={i}>
           {(i > 0 || doc.yaml !== null) && "\n"}
-          <Block text={b} />
+          <Block text={b} open={live && i === doc.blocks.length - 1} />
         </Fragment>
       ))}
     </div>
   );
 }
 
-export function Markdown({ children }: { children: string }) {
-  return <Rendered text={children} whole={false} />;
+/** `live`: the text is still being written (an agent's reply as it streams). */
+export function Markdown({ children, live = false }: { children: string; live?: boolean }) {
+  return <Rendered text={children} whole={false} live={live} />;
 }
 
 /** The whole text in one parse (tests compare the block-by-block output with it). */

@@ -102,8 +102,8 @@ in prose, and ask you questions one line at a time. yaah gives them a better way
   libraries from git, or share yours as a library for your team.
 - **Projects that start from your tracker:** pick a GitHub, GitLab or Linear issue (or paste its link) and yaah creates
   the project, writes the issue into its brief, adds your local clone and drafts the first message.
-- **Split panes, editors, terminals and diffs:** ⌘D / ⌘⇧D split the window like a terminal, ⌃⌘= balances the panes, and ⌘W on the
-  last pane goes home. A pane holds a chat, a project, an editor, your login shell (⌘T) or a read-only diff of a repo (all changes,
+- **Split panes, editors, terminals and diffs:** ⌘D / ⌘⇧D split the window like a terminal, ⌃⌘= balances the panes, ⌘⇧↩ expands one to
+  fill the window (again to go back), and ⌘W on the last pane goes home. A pane holds a chat, a project, an editor, your login shell (⌘T) or a read-only diff of a repo (all changes,
   staged, unstaged, or against a branch). Open editors, terminals and diffs are listed in the sidebar, under their project when
   opened from one.
 - **An editor pane, VS Code style:** open a folder to see its files, its git changes and a terminal in one pane, with no

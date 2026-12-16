@@ -70,6 +70,8 @@ export default function App() {
   const [palette, setPalette] = useState<PalettePage | null>(null);
   const [help, setHelp] = useState(false);
   const [mcpOpen, setMcpOpen] = useState(false);
+  /** The chat `/mcp` was opened from: it shows what that chat's agent runs. */
+  const [mcpChat, setMcpChat] = useState<string | undefined>();
   // Project whose delete confirmation the sidebar menu asked for.
   const [askDelete, setAskDelete] = useState<string | null>(null);
   // Project whose name the sidebar menu's Rename… asked to edit.
@@ -186,6 +188,20 @@ export default function App() {
     },
     [closePane, focusedId, setPaneContent],
   );
+  /**
+   * Each pane's own callbacks, the same functions on every render: terminal, diff, editor and UI panes are
+   * memoised, so App redrawing (focus moving, a chat starting or ending a turn) doesn't redraw them.
+   */
+  const paneIds = panes.panes.map((p) => p.id).join(" ");
+  const callbacks = useMemo(
+    () =>
+      new Map(
+        paneIds.split(" ").map((id) => [id, { content: (next: Selection) => setPaneContent(id, next), close: () => closePaneById(id) }] as const),
+      ),
+    [paneIds, setPaneContent, closePaneById],
+  );
+  const paneCallbacks = (id: string) =>
+    callbacks.get(id) ?? { content: (next: Selection) => setPaneContent(id, next), close: () => closePaneById(id) };
   /** The sidebar's open terminal and diff panes: focus one, or close it. */
   const focusOpenPane = useCallback(
     (id: string) => {
@@ -210,7 +226,14 @@ export default function App() {
   // Cards in a chat (e.g. MCP notices) can open Settings on a tab.
   useEffect(() => onOpenSettings((tab) => setSetup({ kind: "settings", tab: tab as SettingsTab })), []);
   // `/mcp` opens the MCP server manager.
-  useEffect(() => onOpenMcpManager(() => setMcpOpen(true)), []);
+  useEffect(
+    () =>
+      onOpenMcpManager((sessionId) => {
+        setMcpChat(sessionId);
+        setMcpOpen(true);
+      }),
+    [],
+  );
   // A chat's agent badge and its /agent command open the agent picker for that chat.
   useEffect(() => onOpenAgentSwitch((sessionId) => setPalette({ kind: "chatAgent", sessionId })), []);
   // A rendered UI's menu can open its component in the library.
@@ -254,6 +277,10 @@ export default function App() {
     splitRight: () => focusPaneDom(panes.split("row")),
     splitDown: () => focusPaneDom(panes.split("column")),
     balancePanes: panes.balance,
+    zoomPane: () => {
+      panes.toggleZoom();
+      focusPaneDom(panes.focusedId());
+    },
     // The last pane stays; there ⌘W closes the library, as Esc does.
     closePane: () => {
       if (panes.close()) focusPaneDom(panes.focusedId());
@@ -433,11 +460,8 @@ export default function App() {
           focused={focused}
           chatTitle={c.chatId && y.sessions[c.chatId] ? displayTitle(y.sessions[c.chatId].title) : undefined}
           onBackToChat={terminals.toggleTerminal}
-          onContent={(next) => setPaneContent(p.id, next)}
-          onClose={() => {
-            if (panes.close(p.id)) focusPaneDom(panes.focusedId());
-            else setPaneContent(p.id, null);
-          }}
+          onContent={paneCallbacks(p.id).content}
+          onClose={paneCallbacks(p.id).close}
         />
       );
     } else if (c?.kind === "diff") {
@@ -448,8 +472,8 @@ export default function App() {
           content={c}
           chats={y.chatOrder}
           projects={y.orderedProjects}
-          onContent={(next) => setPaneContent(p.id, next)}
-          onClose={() => closePaneById(p.id)}
+          onContent={paneCallbacks(p.id).content}
+          onClose={paneCallbacks(p.id).close}
         />
       );
     } else if (c?.kind === "editor") {
@@ -461,15 +485,15 @@ export default function App() {
             content={c}
             chats={y.chatOrder}
             projects={y.orderedProjects}
-            onContent={(next) => setPaneContent(p.id, next)}
-            onClose={() => closePaneById(p.id)}
+            onContent={paneCallbacks(p.id).content}
+            onClose={paneCallbacks(p.id).close}
           />
         </Suspense>
       );
     } else if (c?.kind === "ui") {
       const s = y.sessions[c.chat];
       labels[p.id] = `UI from ${s?.title ?? "a chat"}`;
-      contents[p.id] = <UiPane pane={p.id} content={c} session={s} chatPane={chatPane(panes.layout, c.chat)} onClose={() => closePaneById(p.id)} />;
+      contents[p.id] = <UiPane pane={p.id} content={c} session={s} chatPane={chatPane(panes.layout, c.chat)} onClose={paneCallbacks(p.id).close} />;
     } else if (c?.kind === "picker") {
       labels[p.id] = "Open in this pane";
       contents[p.id] = (
@@ -576,6 +600,11 @@ export default function App() {
                       labels={labels}
                       onFocus={panes.focus}
                       onResize={panes.resize}
+                      zoomed={panes.zoomed}
+                      onToggleZoom={(id) => {
+                        panes.toggleZoom(id);
+                        focusPaneDom(panes.focusedId());
+                      }}
                       onClose={(id) => {
                         if (panes.close(id)) focusPaneDom(panes.focusedId());
                       }}
@@ -629,7 +658,7 @@ export default function App() {
                     />
                   )}
                   {login}
-                  {mcpWanted && <McpManager open={mcpOpen} onClose={() => setMcpOpen(false)} />}
+                  {mcpWanted && <McpManager open={mcpOpen} sessionId={mcpChat} onClose={() => setMcpOpen(false)} />}
                 </Suspense>
                 <AgentSetupDialog
                   target={setup}

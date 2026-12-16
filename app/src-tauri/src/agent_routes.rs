@@ -233,7 +233,7 @@ pub fn profile_dir(profile_id: &str) -> PathBuf {
         profile_id.to_owned()
     } else {
         use sha2::{Digest, Sha256};
-        format!("{:x}", Sha256::digest(profile_id.as_bytes()))
+        crate::hex(&Sha256::digest(profile_id.as_bytes()))
     };
     crate::accounts::home().join(".yaah/profiles").join(name)
 }
