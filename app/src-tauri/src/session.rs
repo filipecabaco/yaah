@@ -2669,7 +2669,7 @@ pub fn random_token() -> String {
 fn file_name(id: &str) -> String {
     use sha2::{Digest, Sha256};
     let plain = (1..=128).contains(&id.len()) && !id.starts_with('.') && id.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c));
-    if plain { format!("{id}.json") } else { format!("{:x}.json", Sha256::digest(id)) }
+    if plain { format!("{id}.json") } else { format!("{}.json", crate::hex(&Sha256::digest(id))) }
 }
 
 /// A project's brief, found through the chat's folders (the project's context

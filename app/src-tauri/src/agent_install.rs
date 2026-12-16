@@ -623,7 +623,7 @@ async fn download(url: &str, to: &Path) -> Result<String, String> {
         out.write_all(&chunk).map_err(|e| format!("can't write {}: {e}", to.display()))?;
     }
     out.flush().map_err(|e| e.to_string())?;
-    Ok(format!("{:x}", hasher.finalize()))
+    Ok(crate::hex(&hasher.finalize()))
 }
 
 /// `tar` or `unzip`, no shell, with the login shell's PATH; its output only in the error.
@@ -760,7 +760,7 @@ pub(crate) mod tests {
 
     pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
         use sha2::{Digest, Sha256};
-        format!("{:x}", Sha256::digest(bytes))
+        crate::hex(&Sha256::digest(bytes))
     }
 
     /// A `.tar.gz` (system `tar`) holding `files` (path, contents), each executable.
