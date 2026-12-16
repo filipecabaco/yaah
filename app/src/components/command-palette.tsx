@@ -27,7 +27,9 @@ import {
   LayoutPanelTop,
   Loader2,
   LogIn,
+  Maximize2,
   MessageSquare,
+  Minimize2,
   MessageSquarePlus,
   Pencil,
   Plus,
@@ -559,6 +561,18 @@ function PaletteBody({
         detail: "every pane the same size",
         shortcut: "balancePanes",
         onSelect: () => run(() => y.panes.balance()),
+      },
+      manyPanes && {
+        id: "zoom-pane",
+        icon: y.panes.zoomed ? <Minimize2 /> : <Maximize2 />,
+        label: y.panes.zoomed ? "Back to the split panes" : "Expand pane",
+        detail: y.panes.zoomed ? undefined : "this pane fills the window, the others wait behind it",
+        shortcut: "zoomPane",
+        onSelect: () =>
+          close(() => {
+            y.panes.toggleZoom();
+            focusPaneDom(y.panes.focusedId());
+          }),
       },
       manyPanes && { id: "next-pane", icon: <ArrowRightLeft />, label: "Focus next pane", onSelect: () => close(() => focusPaneDom(y.panes.next())) },
       {

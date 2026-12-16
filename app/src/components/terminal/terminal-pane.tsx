@@ -2,6 +2,7 @@
 // is `{ kind: "terminal", cwd, id, projectId }` (layout.ts, saved with the layout). A pane that
 // comes back after a restart names a shell that's gone, so it opens a new one in the
 // same folder and says so; processes don't outlive the app.
+import { PaneZoomButton } from "@/components/panes";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ExternalLink, Maximize2, MessageSquare, Minimize2, RotateCcw, SquareTerminal, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -242,6 +243,7 @@ export function TerminalPane({
             <Maximize2 />
           </Button>
         )}
+        <PaneZoomButton />
         <Button size="icon-xs" variant="ghost" title="Close the pane" aria-label="Close terminal pane" onClick={onClose}>
           <X />
         </Button>

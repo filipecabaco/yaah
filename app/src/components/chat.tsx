@@ -135,7 +135,7 @@ export const Chat = memo(function Chat({ session, agents, project, onOpenProject
       {/* Drags the window (its buttons stay buttons): there's no title bar on macOS. */}
       <header
         data-tauri-drag-region="deep"
-        className="flex items-center gap-2 border-b px-4 py-2.5 text-sm group-data-[many]/pane:py-1.5 group-data-[many]/pane:pr-11"
+        className="flex items-center gap-2 border-b px-4 py-2.5 text-sm group-data-[many]/pane:py-1.5 group-data-[many]/pane:pr-18"
       >
         {project && (
           <>
@@ -1202,7 +1202,7 @@ export function StartingChat({ start, agents, onDismiss }: { start: Starting; ag
   const others = agents.filter((a) => a.id !== start.agentId);
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col">
-      <header data-tauri-drag-region="deep" className="flex items-center gap-2 border-b px-4 py-2.5 text-sm group-data-[many]/pane:pr-11">
+      <header data-tauri-drag-region="deep" className="flex items-center gap-2 border-b px-4 py-2.5 text-sm group-data-[many]/pane:pr-18">
         <h1 className="min-w-0 truncate font-medium">New chat</h1>
         <Badge variant="outline">{label}</Badge>
       </header>

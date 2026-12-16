@@ -254,6 +254,10 @@ export default function App() {
     splitRight: () => focusPaneDom(panes.split("row")),
     splitDown: () => focusPaneDom(panes.split("column")),
     balancePanes: panes.balance,
+    zoomPane: () => {
+      panes.toggleZoom();
+      focusPaneDom(panes.focusedId());
+    },
     // The last pane stays; there ⌘W closes the library, as Esc does.
     closePane: () => {
       if (panes.close()) focusPaneDom(panes.focusedId());
@@ -576,6 +580,11 @@ export default function App() {
                       labels={labels}
                       onFocus={panes.focus}
                       onResize={panes.resize}
+                      zoomed={panes.zoomed}
+                      onToggleZoom={(id) => {
+                        panes.toggleZoom(id);
+                        focusPaneDom(panes.focusedId());
+                      }}
                       onClose={(id) => {
                         if (panes.close(id)) focusPaneDom(panes.focusedId());
                       }}

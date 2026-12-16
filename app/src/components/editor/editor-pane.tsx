@@ -5,6 +5,7 @@
 // layout). Rust reads and writes (editor_commands.rs); this polls git's status with a
 // fingerprint, so a quiet repository costs one `git status` every few seconds.
 // Loaded on demand (Monaco is big): App imports it lazily.
+import { PaneZoomButton } from "@/components/panes";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Code2, ExternalLink, Files, GitBranch, Search, SquareTerminal, X, ArrowDown, ArrowUp, Circle } from "lucide-react";
 import { TerminalFolders } from "@/components/terminal/terminal-folders";
@@ -134,6 +135,7 @@ function Header({
             <ExternalLink />
           </Button>
         )}
+        <PaneZoomButton />
         <Button size="icon-xs" variant="ghost" title="Close the pane" aria-label="Close editor pane" onClick={onClose}>
           <X />
         </Button>

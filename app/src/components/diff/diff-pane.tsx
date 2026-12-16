@@ -3,6 +3,7 @@
 // Rust reads everything (sources/git.rs `working_view`: repo detection, the diff in a mode, a
 // fingerprint); this polls with that fingerprint, so a quiet repo costs one `git status` and a
 // change refreshes the files list, keeping what was ticked as viewed. Read-only: no staging.
+import { PaneZoomButton } from "@/components/panes";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ExternalLink, FolderSearch, GitCompare, RefreshCw, X } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -219,6 +220,7 @@ export function DiffPane({
             <ExternalLink />
           </Button>
         )}
+        <PaneZoomButton />
         <Button size="icon-xs" variant="ghost" title="Close the pane" aria-label="Close diff pane" onClick={onClose}>
           <X />
         </Button>

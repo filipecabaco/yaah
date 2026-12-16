@@ -477,3 +477,50 @@ describe("the sidebar", () => {
     await waitFor(() => expect(screen.getByRole("complementary", { name: "Sidebar" }).style.width).toBe("288px"));
   });
 });
+
+describe("expanding a pane", () => {
+  const zoom = () => press("Enter", "Enter", { shift: true });
+  const zoomed = () => document.querySelector<HTMLElement>("[data-pane-id][data-zoomed]")?.dataset.paneId;
+
+  it("fills the window with ⌘⇧↩ and goes back the same way, the other pane kept behind it", async () => {
+    await started();
+    expect(screen.queryByRole("button", { name: "Expand this pane" })).toBeNull();
+    act(zoom);
+    expect(zoomed()).toBeUndefined();
+
+    act(splitRight);
+    act(zoom);
+    expect(zoomed()).toBe("p2");
+    expect(pane("p2").style.width).toBe("100%");
+    expect(pane("p2").style.left).toBe("0%");
+    // Still mounted, just out of sight and out of reach.
+    expect(pane("p1").getAttribute("aria-hidden")).toBe("true");
+    expect(pane("p1").inert).toBe(true);
+    expect(screen.queryByRole("separator", { name: /panes/ })).toBeNull();
+    expect(within(pane("p2")).getByRole("button", { name: "Back to the split panes" })).toBeTruthy();
+
+    act(zoom);
+    expect(zoomed()).toBeUndefined();
+    expect(pane("p1").inert).toBe(false);
+    expect(pane("p2").style.width).toBe("50%");
+    expect(screen.getByRole("separator", { name: /panes/ })).toBeTruthy();
+  });
+
+  it("expands from a pane's own button, and ends when the focus moves or a pane opens", async () => {
+    const { user } = await started();
+    act(splitRight);
+    await user.click(within(pane("p1")).getByRole("button", { name: "Expand this pane" }));
+    expect(zoomed()).toBe("p1");
+    expect(focusedPane()).toBe("p1");
+
+    act(() => move("Right"));
+    expect(focusedPane()).toBe("p2");
+    expect(zoomed()).toBeUndefined();
+
+    act(zoom);
+    expect(zoomed()).toBe("p2");
+    act(splitDown);
+    expect(zoomed()).toBeUndefined();
+    expect(paneEls()).toHaveLength(3);
+  });
+});

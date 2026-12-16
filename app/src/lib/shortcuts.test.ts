@@ -45,3 +45,18 @@ describe("text size (⌘= ⌘- ⌘0, Ctrl on Linux)", () => {
     expect(terminalShortcut(key({ ...mod, key: "0", code: "Digit0" }))).toEqual({ id: "sizeReset" });
   });
 });
+
+describe("expand the pane (⌘⇧↩, Ctrl+Shift+Enter on Linux)", () => {
+  const mod = { metaKey: isMac, ctrlKey: !isMac };
+
+  it("needs Shift; ⌘↩ alone stays with whatever has the focus (a form's submit)", () => {
+    expect(shortcutFor(key({ ...mod, key: "Enter", code: "Enter", shiftKey: true }))).toEqual({ id: "zoomPane" });
+    expect(shortcutFor(key({ ...mod, key: "Enter", code: "NumpadEnter", shiftKey: true }))).toEqual({ id: "zoomPane" });
+    expect(shortcutFor(key({ ...mod, key: "Enter", code: "Enter" }))).toBeNull();
+    expect(shortcutFor(key({ key: "Enter", code: "Enter", shiftKey: true }))).toBeNull();
+  });
+
+  it("reaches the app from inside a terminal too", () => {
+    expect(terminalShortcut(key({ ...mod, key: "Enter", code: "Enter", shiftKey: true }))).toEqual({ id: "zoomPane" });
+  });
+});

@@ -3,6 +3,7 @@
 // `{ kind: "ui", chat, index }` (layout.ts); it reads that entry from the chat's transcript, so
 // when the agent renders again with the same id the pane updates in place. Its forms answer and
 // share drafts exactly as inline (ui-entry.tsx `UiContent`). Closing it puts the UI back in the chat.
+import { PaneZoomButton } from "@/components/panes";
 import { useEffect, useMemo } from "react";
 import { LayoutPanelTop, X } from "lucide-react";
 import { ChatContext } from "@/components/chat-context";
@@ -89,6 +90,7 @@ export function UiPane({
               {chatTitle}
             </span>
           )}
+          <PaneZoomButton />
           <Button size="icon-xs" variant="ghost" title="Close the pane: the UI goes back into its chat" aria-label="Close UI pane" onClick={onClose}>
             <X />
           </Button>
