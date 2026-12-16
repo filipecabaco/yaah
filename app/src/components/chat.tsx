@@ -653,10 +653,10 @@ const localCommands = (session: SessionInfo, pane?: string): (Suggestion & { nam
     id: "yaah:mcp",
     name: "mcp",
     label: "/mcp",
-    detail: "Manage MCP servers: connect, log in, turn on or off",
+    detail: "This chat's MCP servers: the agent's own and yaah's, what failed, log in, turn on or off",
     insert: "",
     icon: <Plug />,
-    local: openMcpManager,
+    local: () => openMcpManager(session.sessionId),
   },
   {
     id: "yaah:repos",

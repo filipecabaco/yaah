@@ -70,6 +70,8 @@ export default function App() {
   const [palette, setPalette] = useState<PalettePage | null>(null);
   const [help, setHelp] = useState(false);
   const [mcpOpen, setMcpOpen] = useState(false);
+  /** The chat `/mcp` was opened from: it shows what that chat's agent runs. */
+  const [mcpChat, setMcpChat] = useState<string | undefined>();
   // Project whose delete confirmation the sidebar menu asked for.
   const [askDelete, setAskDelete] = useState<string | null>(null);
   // Project whose name the sidebar menu's Rename… asked to edit.
@@ -210,7 +212,14 @@ export default function App() {
   // Cards in a chat (e.g. MCP notices) can open Settings on a tab.
   useEffect(() => onOpenSettings((tab) => setSetup({ kind: "settings", tab: tab as SettingsTab })), []);
   // `/mcp` opens the MCP server manager.
-  useEffect(() => onOpenMcpManager(() => setMcpOpen(true)), []);
+  useEffect(
+    () =>
+      onOpenMcpManager((sessionId) => {
+        setMcpChat(sessionId);
+        setMcpOpen(true);
+      }),
+    [],
+  );
   // A chat's agent badge and its /agent command open the agent picker for that chat.
   useEffect(() => onOpenAgentSwitch((sessionId) => setPalette({ kind: "chatAgent", sessionId })), []);
   // A rendered UI's menu can open its component in the library.
@@ -638,7 +647,7 @@ export default function App() {
                     />
                   )}
                   {login}
-                  {mcpWanted && <McpManager open={mcpOpen} onClose={() => setMcpOpen(false)} />}
+                  {mcpWanted && <McpManager open={mcpOpen} sessionId={mcpChat} onClose={() => setMcpOpen(false)} />}
                 </Suspense>
                 <AgentSetupDialog
                   target={setup}

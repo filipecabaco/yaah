@@ -166,6 +166,8 @@ pub fn run() {
             data_commands::test_mcp_server,
             data_commands::mcp_import_candidates,
             data_commands::mcp_status,
+            data_commands::mcp_chat_status,
+            data_commands::mcp_move_to_yaah,
             data_commands::mcp_login,
             data_commands::mcp_logout,
             data_commands::mcp_sign_in_kind,

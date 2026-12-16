@@ -229,6 +229,17 @@ pub struct Notice {
     pub mcp_server: Option<String>,
 }
 
+/// A chat's MCP setting, for `/mcp` (`Hub::mcp_context`).
+#[derive(Debug, Clone)]
+pub struct McpContext {
+    pub agent_id: String,
+    pub cwd: String,
+    /// (http, sse) while the agent runs; unknown otherwise.
+    pub caps: Option<(bool, bool)>,
+    /// The latest notice about each MCP server, oldest first.
+    pub notices: Vec<Notice>,
+}
+
 /// How far a new chat got (`session-starting` events): the agent's process starting and
 /// `initialize` (only when it wasn't running), then `session/new`: with the MCP servers it
 /// starts meanwhile, when it has any.
@@ -2120,6 +2131,24 @@ impl Hub {
 
     fn start_gate(&self, account_id: &str) -> Arc<tokio::sync::Mutex<()>> {
         self.starting.lock().unwrap().entry(account_id.to_owned()).or_default().clone()
+    }
+
+    /// What `/mcp` shows for chat `session_id`: its agent and folder, the agent's MCP capabilities while it
+    /// runs (http, sse), and the latest MCP notice the chat got about each server, by server name.
+    pub fn mcp_context(&self, session_id: &str) -> Result<McpContext, String> {
+        let (agent_id, cwd, notices) = self.shared.with(session_id, |s| {
+            let mut notices: Vec<Notice> = vec![];
+            for entry in &s.entries {
+                let Entry::Notices { items } = &**entry else { continue };
+                for n in items.iter().filter(|n| n.mcp_server.is_some()) {
+                    notices.retain(|o| o.mcp_server != n.mcp_server);
+                    notices.push(n.clone());
+                }
+            }
+            (s.info.account_id.clone(), s.info.cwd.clone(), notices)
+        })?;
+        let caps = self.live_agent(&agent_id).map(|a| (a.caps.mcp_http, a.caps.mcp_sse));
+        Ok(McpContext { agent_id, cwd, caps, notices })
     }
 
     fn live_agent(&self, account_id: &str) -> Option<Agent> {

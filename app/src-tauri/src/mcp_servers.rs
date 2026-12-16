@@ -309,7 +309,7 @@ fn valid_env_name(k: &str) -> bool {
 }
 
 /// Any name → a kebab-case one (for imports).
-fn kebab(name: &str) -> String {
+pub(crate) fn kebab(name: &str) -> String {
     let mut out = String::new();
     for c in name.chars() {
         if c.is_ascii_alphanumeric() {
@@ -444,6 +444,8 @@ impl Store {
     }
 }
 
+pub mod own;
+
 // ── Into ACP sessions ───────────────────────────────────────────────────────
 
 /// ACP `McpServer` entries for the enabled servers an agent with these MCP
@@ -525,20 +527,15 @@ struct OwnServers {
 
 impl OwnServers {
     fn of(agent: &agents::Profile, env: &Env, cwd: Option<&Path>) -> Self {
+        let found = own::of(agent, env, cwd);
+        let enabled = found.iter().filter(|o| o.enabled).map(|o| o.name.clone()).collect();
         match agent.preset.as_str() {
-            // A Claude agent already loads the servers in its own .claude.json: passing them again
-            // starts each twice (and reports each failure twice).
-            "claude" => {
-                let dir = agent.config_dir.as_ref().map_or_else(|| env.home.clone(), PathBuf::from);
-                let claude: Vec<Server> = read_source(&dir.join(".claude.json")).into_iter().map(|(_, s)| s).collect();
-                let enabled = claude.iter().filter(|s| s.enabled).map(|s| s.name.clone()).collect();
-                Self { claude, codex: vec![], enabled }
-            }
-            "codex" => {
-                let found = codex_servers(&codex_config_files(&codex_home(agent, env), Path::new(CODEX_SYSTEM_CONFIG), cwd));
-                let enabled = found.iter().filter(|(_, on)| *on).map(|(n, _)| n.clone()).collect();
-                Self { claude: vec![], codex: found.into_iter().map(|(n, _)| n).collect(), enabled }
-            }
+            // A Claude agent already starts the servers in its own config (every scope that applies to the
+            // folder): passing them again starts each twice (and reports each failure twice). A server it has
+            // but doesn't start (off, or a .mcp.json one not approved) is still its own: yaah's copy would
+            // quietly bring back the one the user turned off in Claude.
+            "claude" => Self { claude: found.into_iter().filter_map(|o| o.server).collect(), codex: vec![], enabled },
+            "codex" => Self { claude: vec![], codex: found.into_iter().map(|o| o.name).collect(), enabled },
             _ => Self::default(),
         }
     }
@@ -546,6 +543,99 @@ impl OwnServers {
     fn covers(&self, s: &Server) -> bool {
         self.codex.contains(&s.name) || self.claude.iter().any(|o| same_target(o, s))
     }
+}
+
+// ── What a chat's agent runs (`/mcp` from a chat) ────────────────────────────
+
+/// Where a row of `/mcp` comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Origin {
+    /// yaah's own list (Settings → MCP servers), which yaah hands to the agent.
+    Yaah,
+    /// The agent's own config; the agent starts it.
+    Agent,
+    /// Known only from what the chat reported (Claude's claude.ai connectors, say).
+    Reported,
+}
+
+/// One server as a chat's agent has it, before anyone connects to it.
+#[derive(Debug, Clone)]
+pub struct Planned {
+    pub name: String,
+    pub origin: Origin,
+    pub scope: Option<own::Scope>,
+    /// The agent's config file it is in.
+    pub path: Option<PathBuf>,
+    /// What it starts, when known (not for Codex's own).
+    pub server: Option<Server>,
+    /// Whether this chat's agent runs it.
+    pub used: bool,
+    pub enabled: bool,
+    /// Why it isn't used, or what to know about it.
+    pub note: Option<String>,
+    /// A Claude user-scope server: yaah can take it over (import it, then `claude mcp remove` it).
+    pub movable: bool,
+}
+
+/// The servers chat's agent `agent` has in `cwd`: its own config's first, then yaah's that are for it.
+/// `caps` (http, sse) when the agent runs; unknown, a yaah server is assumed to be given.
+pub fn plan_for_chat(agent: &agents::Profile, cwd: &str, caps: Option<(bool, bool)>) -> Vec<Planned> {
+    let env = Env { home: accounts::home(), codex_home: std::env::var("CODEX_HOME").ok() };
+    plan_from(agent, Some(Path::new(cwd)), caps, Store::user().list(), &env)
+}
+
+fn plan_from(agent: &agents::Profile, cwd: Option<&Path>, caps: Option<(bool, bool)>, servers: Vec<Server>, env: &Env) -> Vec<Planned> {
+    let own = own::of(agent, env, cwd);
+    let scope_label = |s: own::Scope| match s {
+        own::Scope::User => "its user config",
+        own::Scope::Local => "its config for this folder",
+        own::Scope::Project => "the project's .mcp.json",
+        own::Scope::Codex => "its config.toml",
+    };
+    let mut rows: Vec<Planned> = own
+        .iter()
+        .map(|o| Planned {
+            name: o.name.clone(),
+            origin: Origin::Agent,
+            scope: Some(o.scope),
+            path: Some(o.path.clone()),
+            server: o.server.clone(),
+            used: o.enabled,
+            enabled: o.enabled,
+            note: o.note.clone(),
+            movable: agent.preset == "claude" && o.scope == own::Scope::User && o.server.is_some(),
+        })
+        .collect();
+    for s in servers.into_iter().filter(|s| s.for_profile(&agent.id)) {
+        let theirs = own.iter().find(|o| o.server.as_ref().map_or(o.name == s.name, |t| same_target(t, &s)));
+        let unsupported = match (s.transport, caps) {
+            (Transport::Http, Some((http, _))) => !http,
+            (Transport::Sse, Some((_, sse))) => !sse,
+            _ => false,
+        };
+        let note = if let Some(o) = theirs {
+            Some(format!("{} runs its own copy, `{}` from {}, instead", agent.label, o.name, scope_label(o.scope)))
+        } else if unsupported {
+            Some(format!("{} can't connect to {} MCP servers", agent.label, s.transport.as_str()))
+        } else if s.enabled && s.transport == Transport::Stdio && agents::which(&s.command).is_none() {
+            Some(format!("`{}` isn't on your PATH", s.command))
+        } else {
+            None
+        };
+        rows.push(Planned {
+            name: s.name.clone(),
+            origin: Origin::Yaah,
+            scope: None,
+            path: None,
+            used: s.enabled && note.is_none(),
+            enabled: s.enabled,
+            server: Some(s),
+            note,
+            movable: false,
+        });
+    }
+    rows
 }
 
 // ── Codex's own servers ─────────────────────────────────────────────────────
@@ -1663,6 +1753,53 @@ mcp_servers = "not a server"
         // Other agents get every server.
         let gemini = agents::Profile { preset: "gemini".into(), ..codex_profile(&[]) };
         assert_eq!(given(&gemini, &cwd).0, ["chrome-devtools", "fetch", "vitro", "rea"]);
+        std::fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn a_claude_agent_isnt_given_its_folder_or_project_servers_again_and_plan_says_why() {
+        let home = temp_dir();
+        let repo = home.join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        let cwd = repo.to_string_lossy().into_owned();
+        std::fs::write(
+            home.join(".claude.json"),
+            json!({
+                "mcpServers": { "sentry": { "type": "http", "url": "https://sentry.example/mcp" } },
+                "projects": { cwd.clone(): { "mcpServers": { "Linear": { "type": "http", "url": "https://linear.example/mcp" } } } }
+            })
+            .to_string(),
+        )
+        .unwrap();
+        std::fs::write(repo.join(".mcp.json"), json!({ "mcpServers": { "pg": { "type": "http", "url": "https://pg.example/mcp" } } }).to_string())
+            .unwrap();
+
+        let servers: Vec<Server> =
+            ["linear", "pg", "rea"].iter().map(|n| http_draft(n, &format!("https://{n}.example/mcp")).to_server().unwrap()).collect();
+        let claude = agents::Profile { id: "claude".into(), label: "Claude".into(), preset: "claude".into(), ..codex_profile(&[]) };
+        let env = Env { home: home.clone(), codex_home: None };
+
+        let mut params = json!({ "cwd": cwd, "mcpServers": [] });
+        let starting = inject_from(&mut params, true, true, &claude, servers.clone(), &env);
+        let names: Vec<&str> = params["mcpServers"].as_array().unwrap().iter().map(|s| s["name"].as_str().unwrap()).collect();
+        // Its folder's Linear is the same server as ours: not passed again. The .mcp.json one isn't
+        // approved, so Claude doesn't start it, but it is still Claude's: ours would bring it back.
+        assert_eq!(names, ["rea"]);
+        assert_eq!(starting, ["Linear", "sentry", "rea"]);
+
+        let plan = plan_from(&claude, Some(&repo), Some((true, false)), servers, &env);
+        let row = |n: &str, o: Origin| plan.iter().find(|p| p.name == n && p.origin == o).unwrap_or_else(|| panic!("no {n}"));
+        assert!(row("Linear", Origin::Agent).used && row("Linear", Origin::Agent).scope == Some(own::Scope::Local));
+        assert!(row("sentry", Origin::Agent).movable, "a user-scope Claude server can move to yaah");
+        assert!(!row("Linear", Origin::Agent).movable);
+        assert!(!row("pg", Origin::Agent).used && row("pg", Origin::Agent).note.as_deref().unwrap().contains("not approved"));
+        let ours = row("linear", Origin::Yaah);
+        assert!(!ours.used && ours.note.as_deref().unwrap().contains("runs its own copy, `Linear`"), "{ours:?}");
+        assert!(row("rea", Origin::Yaah).used);
+        // An agent without http support can't take ours.
+        let no_http =
+            plan_from(&claude, Some(&repo), Some((false, false)), vec![http_draft("rea", "https://rea.example/mcp").to_server().unwrap()], &env);
+        assert!(no_http.iter().any(|p| p.name == "rea" && !p.used && p.note.as_deref().unwrap().contains("can't connect to http")));
         std::fs::remove_dir_all(home).unwrap();
     }
 

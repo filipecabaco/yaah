@@ -60,3 +60,49 @@ describe("/mcp", () => {
     await waitFor(() => expect(row(list, "filesystem")).toHaveFocus());
   });
 });
+
+describe("/mcp from a chat", () => {
+  async function openInChat() {
+    installBrowserMock({ delay: 0 });
+    const user = userEvent.setup();
+    render(<McpManager open sessionId="chat-1" onClose={() => {}} />);
+    const list = await screen.findByRole("list", { name: "MCP servers" });
+    await waitFor(() => expect(list).toHaveAttribute("aria-busy", "false"));
+    return { user, list };
+  }
+
+  it("shows what the chat's agent runs, its own servers and reported connectors included, and why the rest doesn't run", async () => {
+    const { user, list } = await openInChat();
+    expect(screen.getByRole("heading", { name: "MCP servers in this chat" })).toBeInTheDocument();
+    expect(row(list, "sentry")).toHaveTextContent("Claude · all folders");
+    expect(row(list, "sentry")).toHaveTextContent("run by Claude");
+    expect(row(list, "postgres")).toHaveTextContent("Claude · this folder");
+    expect(row(list, "claude.ai Gmail")).toHaveTextContent("needs authentication");
+    expect(screen.getByText(/1 with a problem/)).toBeInTheDocument();
+
+    // yaah's linear is shadowed by Claude's own copy: listed under "Not used", with the reason.
+    const yaahLinear = within(list)
+      .getAllByRole("button", { name: /linear/ })
+      .find((b) => b.textContent?.includes("yaah"))!;
+    expect(yaahLinear).toHaveTextContent("not used here");
+    const rows = within(list)
+      .getAllByRole("button", { expanded: false })
+      .map((b) => b.textContent);
+    expect(rows.indexOf(yaahLinear.textContent)).toBeGreaterThan(rows.findIndex((t) => t?.includes("postgres")));
+    await user.click(yaahLinear);
+    expect(screen.getByText(/Claude runs its own copy, `linear` from its config for this folder/)).toBeInTheDocument();
+
+    // A failing server in the chat offers restarting the agent.
+    expect(screen.getByRole("button", { name: /Restart Claude/ })).toBeInTheDocument();
+  });
+
+  it("takes a server over from Claude's user config, then asks to restart Claude", async () => {
+    const { user, list } = await openInChat();
+    await user.click(row(list, "sentry"));
+    await user.click(screen.getByRole("button", { name: "Let yaah manage it" }));
+    await waitFor(() => expect(within(list).getByRole("button", { name: /sentry/ })).toHaveTextContent("yaah"));
+    expect(screen.getByText(/restart it to use the change/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Restart Claude/ }));
+    expect(await screen.findByText(/Claude restarted/)).toBeInTheDocument();
+  });
+});
