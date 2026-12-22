@@ -1159,7 +1159,7 @@ pub async fn verify(versions: &Versions, preset_id: &str, version: &str) -> Resu
     Ok(report)
 }
 
-/// The suite, as `agent_versions`' hook: each candidate the daily check
+/// The suite, as `agent_versions`' hook: each candidate the version check
 /// installs is verified on the thread that installed it.
 pub struct Suite;
 
