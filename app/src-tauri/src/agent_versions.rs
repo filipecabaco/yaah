@@ -9,7 +9,7 @@
 //!
 //! A newer version becomes verified only through the conformance suite:
 //!
-//! - once a day (and on "Check for updates") yaah reads each package's
+//! - at launch, every few hours after (and on "Check for updates") yaah reads each package's
 //!   `dist-tags.latest` from the npm registry ([`Versions::refresh_latest`],
 //!   cached in `~/.yaah/agents/versions.json`);
 //! - for presets a saved agent uses, a newer version is installed as a
@@ -39,7 +39,7 @@ pub const REGISTRY: &str = "https://registry.npmjs.org";
 /// The ACP registry's index: the latest version, and its downloads, of each agent it ships as release archives.
 pub const ACP_REGISTRY: &str = "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json";
 /// A check is due when the last one is older than this.
-pub const CHECK_EVERY: Duration = Duration::from_hours(24);
+pub const CHECK_EVERY: Duration = Duration::from_hours(3);
 /// How often the background loop asks whether a check is due.
 const WAKE_EVERY: Duration = Duration::from_hours(1);
 /// Registry documents (the abbreviated form) run to about 1.3 MB.
@@ -212,7 +212,7 @@ pub fn choose(pinned: &str, hold: Option<&str>, records: Option<&BTreeMap<String
 }
 
 /// What the conformance suite plugs in. Called on its own thread after the
-/// daily check installs a newer version of a preset's package as a candidate
+/// version check installs a newer version of a preset's package as a candidate
 /// (status `installed`). The version doesn't run until the suite promotes it:
 /// [`Versions::begin_verification`], [`Versions::candidate_command`] to start
 /// it, [`Versions::record_result`], then [`Versions::promote`] if it passed.
@@ -463,7 +463,7 @@ impl Versions {
         agents::PRESETS.iter().filter_map(Preset::spec).any(|s| latest.get(&s.name).is_none_or(|l| l.checked_at < stale))
     }
 
-    /// The daily check: refresh the latest versions (when due, or `force`), then
+    /// The version check: refresh the latest versions (when due, or `force`), then
     /// install newer ones for the presets in `in_use` as candidates and hand each
     /// to the [`Verifier`]. Candidates install on background threads.
     pub async fn check(&'static self, base: &str, force: bool, in_use: &BTreeSet<&'static str>) -> Result<(), String> {
@@ -563,14 +563,17 @@ pub fn registry_entry(index: &Value, id: &str) -> Result<(String, Option<Archive
     Ok((version.to_owned(), archive))
 }
 
-/// The daily check, in the background for as long as the app runs.
+/// The version check, in the background for as long as the app runs: at once
+/// on launch, then whenever the last one is older than [`CHECK_EVERY`].
 pub fn watch() {
     tauri::async_runtime::spawn(async {
+        let mut at_launch = true;
         loop {
             let in_use = agents::presets_in_use(&agents::Store::user().load());
-            if let Err(e) = Versions::user().check(REGISTRY, false, &in_use).await {
+            if let Err(e) = Versions::user().check(REGISTRY, at_launch, &in_use).await {
                 eprintln!("[agents] version check: {e}");
             }
+            at_launch = false;
             tokio::time::sleep(WAKE_EVERY).await;
         }
     });

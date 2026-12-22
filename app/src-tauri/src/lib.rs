@@ -101,7 +101,7 @@ pub fn run() {
             hub.set_guide(guide.clone());
             // Settings → Agents "New chats start with": model and effort defaults (session/config.rs).
             hub.set_config_defaults(settings::file());
-            // npm-based agents: drop version folders nothing runs any more, and check for newer versions daily.
+            // npm-based agents: drop version folders nothing runs any more, and check for newer versions at launch and every few hours.
             agent_install::cleanup_in_background(agent_versions::Versions::user().keep(&settings::agent_versions()));
             // The conformance suite checks each newer version before it runs (agent_conformance.rs), and audits what runs daily.
             agent_versions::set_verifier(Box::new(agent_conformance::Suite));

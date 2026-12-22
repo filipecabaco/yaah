@@ -168,7 +168,7 @@ in prose, and ask you questions one line at a time. yaah gives them a better way
 - **The agent asks before its tools run** (edits, commands, fetches), unless you said "don't ask again", the call is a read inside the chat's folders, or it comes from an MCP server you trusted. Only yaah's own UI tools skip the prompt.
 - **MDX never runs:** yaah parses its syntax only and never evaluates imports, expressions or scripts.
 - **Secrets stay put:** tokens are in your keychain or a 0600 file. They go only to the process that needs them, and never into an agent's command line.
-- **Agent adapters are verified before they're used:** yaah installs each adapter once and checks newer versions daily. A
+- **Agent adapters are verified before they're used:** yaah installs each adapter once and checks for newer versions at launch and every few hours. A
   new version is adopted only after a conformance suite and `npm audit` pass. You can hold any version.
 
 ## How it works
